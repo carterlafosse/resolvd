@@ -4,7 +4,7 @@ name: Reset demo
 on:
   schedule:
     # 08:00 UTC daily (early morning in the Americas, before most visitors).
-    - cron: '0 8 * * *'
+    - cron: "0 8 * * *"
   # Adds a "Run workflow" button on the Actions tab for a reset right now.
   workflow_dispatch:
 

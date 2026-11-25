@@ -422,3 +422,38 @@ Vitest and Supertest against a real PostgreSQL database, `resolvd_test`. The dat
 CI catches what local runs can miss: a file that exists only on one machine, a dependency missing from `package-lock.json`, a migration that only works on an existing database (CI's is always fresh), differences between Windows and Linux (file name case, line endings), and forgetting to run the tests before pushing.
 
 ## Deployment
+
+Step-by-step instructions are in [deployment.md](deployment.md). The design:
+
+```mermaid
+flowchart LR
+  B[Browser] -->|HTTPS| V[Vercel: static React build]
+  V -->|rewrite /api/*| R[Render: Express API]
+  R -->|pooled, resolvd_app| N[(Neon PostgreSQL)]
+  G[GitHub Actions: nightly demo reset] -->|direct, resolvd_owner| N
+```
+
+### One origin through a rewrite
+
+`client/vercel.json` forwards `/api/*` to Render and sends every other unknown path to `index.html` (React Router handles it). The browser never calls Render itself, so the session cookie is first-party on the Vercel domain. Browsers that block third-party cookies (Safari first) would otherwise drop it, and every API call would need a CORS preflight. It's the production version of the Vite dev proxy.
+
+### Connections and credentials
+
+- **The API connects through Neon's pooler** as `resolvd_app`. The pooler runs in transaction mode, which fits because `withOrg` sets the org per transaction (`set_config(..., true)`) and the app keeps no session state on a connection.
+- **Migrations and the demo reset use a direct connection** as `resolvd_owner`: long admin sessions that shouldn't go through, or occupy, the pool.
+- **Owner credentials are never on Render.** Only GitHub Actions (as a secret) and Carter's own PowerShell session hold them. The internet-facing server only has the role that RLS applies to, so a compromised API can't read other organizations' rows or change the schema.
+- `resolvd_app` is created with SQL rather than Neon's console, so it doesn't join `neon_superuser`.
+
+### Proxies and client IPs
+
+Rate limits count by `req.ip`, which Express takes from `X-Forwarded-For`, trusting `TRUST_PROXY_HOPS` proxies (default 1). In production the request passes Vercel and then Render's load balancer, so the right value is probably 2. `LOG_CLIENT_IP=true` logs `req.ip` and the raw header on `/api/health` so the value can be confirmed after deploying instead of guessed. Too few hops and all visitors share Vercel's address; too many and a client can choose its own.
+
+### The demo
+
+- `npm run seed:demo` (`server/scripts/lib/seedDemo.js`) deletes and recreates only the Northbridge Logistics org, in one transaction, with 45 tickets dated relative to the moment it runs. A seeded random generator makes every reset identical apart from the dates.
+- `.github/workflows/reset-demo.yml` runs it daily at 08:00 UTC (and on demand), so whatever visitors change is gone by the next morning.
+- The demo password is published (Vercel's `VITE_DEMO_PASSWORD`, shown on the sign-in page), so the demo org gets the exceptions described under Security: no password changes, no lockout.
+
+### Hosting limits
+
+Render's free plan sleeps after about 15 idle minutes; the first request then waits up to a minute (the sign-in page says so). While asleep, the SLA job doesn't run; its next run records every breach it missed, because it compares deadlines rather than counting on running at the exact moment.
