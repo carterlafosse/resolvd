@@ -255,4 +255,19 @@ Carter's requests after checking ScreenGuide AI's conventions, made as a separat
 - **Expected production value is probably 2**, not the plan's default of 1: Vercel's rewrite adds the browser's address, then Render's load balancer adds Vercel's. With 1, every visitor would share Vercel's IP and one rate limit. The default stays 1 (correct locally and behind Render alone), and `docs/deployment.md` has Carter confirm with `LOG_CLIENT_IP` instead of assuming. A test runs the login limiter with 1 and 2 hops to show the difference.
 - **`render.yaml` Blueprint** rather than only documented settings. `JWT_SECRET` uses `generateValue: true` (Render creates a long random value, so no secret is typed or copied). `DATABASE_URL` and `CLIENT_ORIGIN` are `sync: false` (entered in the dashboard). Node comes from `server/.nvmrc`. `MIGRATION_DATABASE_URL` is deliberately absent: the API never needs owner rights.
 - **`vercel.json` lives in `client/`** (the Vercel project's root directory). The SPA fallback is `/(.*) → /index.html`; Vercel serves real files (the built assets) before applying rewrites, so only unknown paths fall back. The Render address is the placeholder `RENDER_SERVICE_URL`; JSON allows no comments, so the replacement steps are in `docs/deployment.md`.
+- **Neon's `resolvd_app` is created with SQL, not the console.** Console-created roles join `neon_superuser` and its broad privileges. Membership can't bypass RLS (role attributes such as `BYPASSRLS` aren't inherited), but the API role should hold only the grants the migrations give it. `docs/deployment.md` includes a check query. This is from Neon's documented behaviour, not tested against a real Neon project.
 - **Reset workflow:** `permissions: contents: read`, a `concurrency` group so two resets never overlap (queued, not cancelled), a 10-minute timeout, Node from `server/.nvmrc`. It doesn't run migrations: deploying a new migration is a step Carter does by hand, before the next reset.
+
+### README
+
+- **Hero image:** the existing `08-ticket-queue.png` until Carter records `10-demo.gif` (an HTML comment marks the spot), so the README never shows a broken image. Live demo and API docs links use the placeholder `LIVE_DEMO_URL`, with a comment saying where the real address comes from.
+- **Demo logins:** the README lists the three emails and says the password is on the sign-in page, rather than repeating it (see the `VITE_DEMO_PASSWORD` decision above).
+- **"What I learned"** is an empty heading with a comment, for Carter to write. **"Built with AI assistance"** keeps to what the plan states: Claude Code wrote the code from Carter's specification; Carter designed it and reviewed every phase.
+- **No exact test counts** in the README (they change every phase); CI's badge shows the current state.
+
+### Security pass (10.4), run on 2026-11-25
+
+- `npm audit --omit=dev`: 0 vulnerabilities in `server` and in `client`.
+- History (`git log --all -p`): every `PASSWORD=` and `JWT_SECRET=` line is a placeholder or prose; the only connection strings with passwords use `YOUR_*_PASSWORD` placeholders or the throwaway CI values. No private keys, cloud keys, GitHub tokens or Neon hosts. Bruno files use the secret `{{password}}` variable only.
+- `git log --all --name-only`: the only `.env*` files ever committed are `server/.env.example`, `server/.env.test.example` and `client/.env.example`.
+- Production mode, checked with a throwaway script (`NODE_ENV=production` against the local dev database): the session cookie is `HttpOnly; Secure; SameSite=Lax`; malformed JSON, an invalid id and an unknown route return the standard error body with no stack trace; the 11th login from one IP within 15 minutes gets 429; Helmet's headers (HSTS, nosniff and so on) are present; the log shows `set-cookie` and `cookie` redacted.
