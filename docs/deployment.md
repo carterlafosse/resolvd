@@ -77,7 +77,7 @@ Remove-Item Env:MIGRATION_DATABASE_URL, Env:SEED_PASSWORD
 
 Expected: `Applying 001_...` through `008_...`, then `Reset Northbridge Logistics with 12 users and 45 tickets.` and the table of demo logins.
 
-> **Never run `npm run seed` (without `:demo`) against Neon.** It truncates every organization. It refuses only when `NODE_ENV=production`, and your local `server/.env` says `development`.
+> **`npm run seed` (without `:demo`) is for your own machine only.** It truncates every organization, so it refuses to run unless both `MIGRATION_DATABASE_URL` and `DATABASE_URL` point at `localhost` or `127.0.0.1`. With the Neon URL in your shell it stops with "Refusing to seed" and changes nothing.
 
 Check that RLS holds for the app role. Expected: `0` (no org set, so no rows are visible).
 

@@ -11,6 +11,7 @@ import {
   login,
   loginAs,
   nextTestIp,
+  ownerPool,
   registerOrg,
   TEST_PASSWORD,
   uniqueEmail,
@@ -18,12 +19,13 @@ import {
 
 const WRONG = 'Wrongpassw0rd';
 let demoSlug;
+let demoAdmin;
 
 beforeAll(async () => {
   // A fresh org stands in for the demo org; switching DEMO_ORG_SLUG to its slug makes it one.
-  ({
-    org: { slug: demoSlug },
-  } = await registerOrg());
+  const demo = await registerOrg();
+  demoSlug = demo.org.slug;
+  demoAdmin = demo.agent;
 });
 
 afterEach(() => {
@@ -154,5 +156,115 @@ describe('sign-up', () => {
       });
     expect(res.status).toBe(409);
     expect(res.body.error.details.fieldErrors.slug).toEqual(['That URL name is taken']);
+  });
+});
+
+describe('user admin in the demo org', () => {
+  const refusal = (action) => ({
+    code: 'DEMO_ACCOUNT',
+    message: `Demo accounts can't ${action}. The demo resets every night.`,
+  });
+
+  it.each([
+    ['deactivating a technician', 'technician', { isActive: false }],
+    ['demoting a technician to end user', 'technician', { role: 'end_user' }],
+    ['demoting another admin', 'admin', { role: 'technician' }],
+    ['deactivating an end user', 'end_user', { isActive: false }],
+  ])('refuses %s with 403 and changes nothing', async (_, role, change) => {
+    const user = await createUser({ orgSlug: demoSlug, role });
+    const before = await findUserRow(user.id);
+    env.DEMO_ORG_SLUG = demoSlug;
+
+    const res = await demoAdmin.patch(`/api/users/${user.id}`).send(change);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toEqual(refusal('demote or deactivate users'));
+    const after = await findUserRow(user.id);
+    expect(after).toMatchObject({ role: before.role, is_active: before.is_active });
+  });
+
+  it('refuses promoting a user to admin', async () => {
+    const user = await createUser({ orgSlug: demoSlug, role: 'end_user' });
+    env.DEMO_ORG_SLUG = demoSlug;
+
+    const res = await demoAdmin.patch(`/api/users/${user.id}`).send({ role: 'admin' });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toEqual(refusal('make new admins'));
+    expect((await findUserRow(user.id)).role).toBe('end_user');
+  });
+
+  it('refuses creating an admin, and no account is created', async () => {
+    env.DEMO_ORG_SLUG = demoSlug;
+    const email = uniqueEmail('admin');
+
+    const res = await demoAdmin
+      .post('/api/users')
+      .send({ name: 'New Admin', email, role: 'admin', password: TEST_PASSWORD });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toEqual(refusal('create admins'));
+    expect((await login(email, TEST_PASSWORD)).status).toBe(401);
+  });
+
+  it('still allows changes that cannot lock anyone out', async () => {
+    env.DEMO_ORG_SLUG = demoSlug;
+
+    const created = await demoAdmin.post('/api/users').send({
+      name: 'New Tech',
+      email: uniqueEmail('technician'),
+      role: 'technician',
+      password: TEST_PASSWORD,
+    });
+    expect(created.status).toBe(201);
+
+    const endUser = await createUser({ orgSlug: demoSlug, role: 'end_user' });
+    const promoted = await demoAdmin
+      .patch(`/api/users/${endUser.id}`)
+      .send({ role: 'technician', name: 'Promoted User' });
+    expect(promoted.status).toBe(200);
+    expect(promoted.body).toMatchObject({ role: 'technician', name: 'Promoted User' });
+
+    // Reactivating someone (deactivated before the demo rules applied) is allowed.
+    const inactive = await createUser({ orgSlug: demoSlug, role: 'technician' });
+    await ownerPool.query('UPDATE users SET is_active = false WHERE id = $1', [inactive.id]);
+    const reactivated = await demoAdmin.patch(`/api/users/${inactive.id}`).send({ isActive: true });
+    expect(reactivated.status).toBe(200);
+    expect(reactivated.body.is_active).toBe(true);
+  });
+
+  it("answers 404 for another org's user before any demo rule, as for every admin", async () => {
+    const outsider = await createUser({ role: 'technician' });
+    env.DEMO_ORG_SLUG = demoSlug;
+
+    const res = await demoAdmin.patch(`/api/users/${outsider.id}`).send({ isActive: false });
+    expect(res.status).toBe(404);
+  });
+
+  it('leaves admins of other orgs free to demote, deactivate and create admins', async () => {
+    const { agent: realAdmin, org } = await registerOrg();
+    const tech = await createUser({ orgSlug: org.slug, role: 'technician' });
+    env.DEMO_ORG_SLUG = demoSlug;
+
+    expect((await realAdmin.patch(`/api/users/${tech.id}`).send({ isActive: false })).status).toBe(
+      200,
+    );
+    const admin = await realAdmin.post('/api/users').send({
+      name: 'Second Admin',
+      email: uniqueEmail('admin'),
+      role: 'admin',
+      password: TEST_PASSWORD,
+    });
+    expect(admin.status).toBe(201);
+    expect(
+      (await realAdmin.patch(`/api/users/${admin.body.id}`).send({ role: 'end_user' })).status,
+    ).toBe(200);
+  });
+
+  it('applies none of this to the same org when DEMO_ORG_SLUG is not set', async () => {
+    const tech = await createUser({ orgSlug: demoSlug, role: 'technician' });
+
+    const res = await demoAdmin.patch(`/api/users/${tech.id}`).send({ isActive: false });
+    expect(res.status).toBe(200);
   });
 });

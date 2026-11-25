@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Resolvd API
-  version: 0.7.0
+  version: 0.8.0
   description: |
     Multi-organization IT helpdesk API. Each organization's data is isolated in every
     query and again by PostgreSQL row-level security.
@@ -25,7 +25,7 @@ info:
     | 401 | `INVALID_CREDENTIALS` | Login: wrong email or password |
     | 401 | `ACCOUNT_LOCKED` | Login: too many failed attempts; try again in 15 minutes |
     | 403 | `FORBIDDEN` | Signed in, but your role can't do this |
-    | 403 | `DEMO_ACCOUNT` | `PATCH /users/me`: accounts in the public demo org can't change their password |
+    | 403 | `DEMO_ACCOUNT` | Public demo org: no password changes, and admins can't demote or deactivate users or make new admins |
     | 404 | `NOT_FOUND` | The route or record doesn't exist, or you can't see it |
     | 409 | `CONFLICT` | Duplicate value, or the record changed since you loaded it (`expectedUpdatedAt`) |
     | 413 | `PAYLOAD_TOO_LARGE` | The request body is over 100 KB |
@@ -230,7 +230,9 @@ paths:
     post:
       tags: [Users]
       summary: Create a user (admin)
-      description: The password is temporary; the user changes it with `PATCH /users/me`.
+      description: |
+        The password is temporary; the user changes it with `PATCH /users/me`. In the public
+        demo org (`DEMO_ORG_SLUG`) admins can't create admins (403 `DEMO_ACCOUNT`).
       operationId: createUser
       requestBody:
         required: true
@@ -253,7 +255,11 @@ paths:
               schema: { $ref: '#/components/schemas/User' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '403':
+          description: Not an admin (`FORBIDDEN`), or an admin in the demo org tried to create an admin (`DEMO_ACCOUNT`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '409': { $ref: '#/components/responses/Conflict' }
   /users/me:
     patch:
@@ -299,7 +305,8 @@ paths:
       description: |
         Admins can't demote or deactivate themselves (`CANNOT_CHANGE_SELF`), and the
         organization always keeps at least one active admin (`LAST_ADMIN`). Changes apply
-        on the user's next request.
+        on the user's next request. In the public demo org (`DEMO_ORG_SLUG`) admins can't
+        demote or deactivate users or promote anyone to admin (403 `DEMO_ACCOUNT`).
       operationId: updateUser
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -327,7 +334,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '403':
+          description: Not an admin (`FORBIDDEN`), or a demo org admin tried to demote, deactivate or promote to admin (`DEMO_ACCOUNT`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '404': { $ref: '#/components/responses/NotFound' }
   /categories:
     get:

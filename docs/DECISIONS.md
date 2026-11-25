@@ -265,6 +265,14 @@ Carter's requests after checking ScreenGuide AI's conventions, made as a separat
 - **"What I learned"** is an empty heading with a comment, for Carter to write. **"Built with AI assistance"** keeps to what the plan states: Claude Code wrote the code from Carter's specification; Carter designed it and reviewed every phase.
 - **No exact test counts** in the README (they change every phase); CI's badge shows the current state.
 
+### Phase Report follow-ups (Carter's request)
+
+- **Demo org admins can't demote, deactivate or create admins.** In the `DEMO_ORG_SLUG` org, `PATCH /users/:id` that lowers a role (admin → technician/end user, technician → end user) or sets `isActive: false` is 403 `DEMO_ACCOUNT` ("Demo accounts can't demote or deactivate users..."), and `POST /users` with `role: 'admin'` is 403 ("...can't create admins..."). The check runs after the user is found, so another org's id is still 404 and nothing about it is revealed.
+- **Promoting someone to admin counts as creating an admin**, so `PATCH` with `role: 'admin'` on a non-admin is refused too ("...can't make new admins..."). Otherwise a visitor could promote an end user and use that second admin login to demote the shared one. Still allowed: adding technicians and end users, promoting end user → technician, renaming, changing department and reactivating, so visitors can still try the admin screens.
+- **The demo lookup only runs when a request changes role or active status** in one of those directions; renames and department edits cost no extra query.
+- **`npm run seed` refuses unless both database URLs point at `localhost` or `127.0.0.1`** (exact host names; `localhost.example.com` and `127.0.0.1.nip.io` are refused). It checks both, so a shell variable pointing either one at Neon is caught even if the other is still local. A missing or unreadable URL is refused too. The message names the setting and the host, never the full URL (it holds a password). The old `NODE_ENV=production` check stays as a second guard. `::1` isn't accepted, because Carter's instruction names exactly those two hosts; a local `.env` using `[::1]` would need `localhost` instead.
+- **Tests:** the seed guard has unit tests that call `seed()` with a hosted URL (`hosted-db.example.com`, a reserved name that can't resolve) and check the refusal comes from the guard, before any connection. The test suite's own reseed of `resolvd_test` and CI (both localhost) show local URLs still pass. With either new guard disabled, its tests fail (checked by hand, then restored).
+
 ### Security pass (10.4), run on 2026-11-25
 
 - `npm audit --omit=dev`: 0 vulnerabilities in `server` and in `client`.

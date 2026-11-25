@@ -9,13 +9,50 @@ import {
 
 const BCRYPT_COST = 12;
 
+// The only hosts the seed may run against. It truncates every organization, so a hosted
+// database (Neon) must never qualify, whatever NODE_ENV says.
+const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
+
+// Throws unless `url` is a connection string whose host is local. `name` is the setting it
+// came from, so the message says which one to fix. The URL itself is never printed: it may
+// hold a password.
+export function assertLocalDatabase(name, url) {
+  if (!url) {
+    throw new Error(
+      `Refusing to seed: ${name} is not set. The seed only runs when both database URLs ` +
+        'point at localhost or 127.0.0.1.',
+    );
+  }
+  let host;
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    throw new Error(`Refusing to seed: ${name} is not a valid connection string.`);
+  }
+  if (!LOCAL_HOSTS.includes(host)) {
+    throw new Error(
+      `Refusing to seed: ${name} points at "${host}", not localhost or 127.0.0.1. ` +
+        'This script deletes every organization. For the hosted demo use npm run seed:demo.',
+    );
+  }
+}
+
 export async function seed(
   connectionString,
-  { password = process.env.SEED_PASSWORD, log = console.log, table = console.table } = {},
+  {
+    password = process.env.SEED_PASSWORD,
+    appDatabaseUrl = process.env.DATABASE_URL,
+    log = console.log,
+    table = console.table,
+  } = {},
 ) {
   if (!connectionString) {
     throw new Error('MIGRATION_DATABASE_URL is not set. Add it to server/.env (see .env.example).');
   }
+  // Both URLs, so a shell variable pointing one of them at Neon is caught even when the
+  // other still says localhost.
+  assertLocalDatabase('MIGRATION_DATABASE_URL', connectionString);
+  assertLocalDatabase('DATABASE_URL', appDatabaseUrl);
   if (!password) {
     throw new Error(
       'SEED_PASSWORD is not set. Add it to server/.env; every seed user signs in with it.',

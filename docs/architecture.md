@@ -259,10 +259,11 @@ Sign-up has its own per-IP limit of 5 attempts per hour (rejected ones count too
 
 ### The public demo organization
 
-The live demo (Northbridge Logistics, created by `npm run seed:demo`) shares one published password across its accounts. Two features that protect a secret password would there only let one visitor lock everyone else out until the nightly reset, so the org named by `DEMO_ORG_SLUG` gets two exceptions (`server/src/modules/organizations/demo.js`):
+The live demo (Northbridge Logistics, created by `npm run seed:demo`) shares one published password across its accounts. Several features would there only let one visitor lock everyone else out until the nightly reset, so the org named by `DEMO_ORG_SLUG` gets these exceptions (`server/src/modules/organizations/demo.js`):
 
 - **No password changes.** `PATCH /users/me` with `newPassword` returns 403 `DEMO_ACCOUNT`. Name and notification changes still work.
 - **No account lockout.** Wrong passwords aren't counted, so a demo account never reaches `ACCOUNT_LOCKED`. Lockout exists to stop guessing a secret; this password isn't one. The per-IP login rate limit (10 per 15 minutes) still applies, so the demo can't be used to hammer the login endpoint.
+- **Limited user admin.** The demo admin login is shared too, so admins can't demote or deactivate anyone, and can't make new admins by creating or promoting (403 `DEMO_ACCOUNT`). Otherwise one visitor could deactivate the demo technician, or demote the demo admin through a second admin account. Adding technicians and end users, promoting an end user to technician, renaming and reactivating still work, so the admin screens can still be tried.
 
 Real organizations are unaffected: the check is an exact match on one configured slug, and with `DEMO_ORG_SLUG` unset (the default, and in tests) no org is the demo. Sign-up refuses that slug (409, "That URL name is taken"), so nobody can register an org that would get these rules, even before the demo seed has run.
 
