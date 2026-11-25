@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Resolvd API
-  version: 0.6.0
+  version: 0.7.0
   description: |
     Multi-organization IT helpdesk API. Each organization's data is isolated in every
     query and again by PostgreSQL row-level security.
@@ -25,6 +25,7 @@ info:
     | 401 | `INVALID_CREDENTIALS` | Login: wrong email or password |
     | 401 | `ACCOUNT_LOCKED` | Login: too many failed attempts; try again in 15 minutes |
     | 403 | `FORBIDDEN` | Signed in, but your role can't do this |
+    | 403 | `DEMO_ACCOUNT` | `PATCH /users/me`: accounts in the public demo org can't change their password |
     | 404 | `NOT_FOUND` | The route or record doesn't exist, or you can't see it |
     | 409 | `CONFLICT` | Duplicate value, or the record changed since you loaded it (`expectedUpdatedAt`) |
     | 413 | `PAYLOAD_TOO_LARGE` | The request body is over 100 KB |
@@ -130,7 +131,8 @@ paths:
       description: |
         Sets the session cookie. An unknown email, an inactive account and a wrong password
         all return the same 401. After 5 wrong passwords the account is locked for 15
-        minutes. Limited to 10 attempts per 15 minutes per IP.
+        minutes, except in the public demo org (`DEMO_ORG_SLUG`), whose password is published.
+        Limited to 10 attempts per 15 minutes per IP, for every account.
       operationId: login
       security: []
       requestBody:
@@ -257,7 +259,9 @@ paths:
     patch:
       tags: [Users]
       summary: Update your own account
-      description: Any signed-in user. Changing the password requires `currentPassword`.
+      description: |
+        Any signed-in user. Changing the password requires `currentPassword`. Accounts in the
+        public demo org (`DEMO_ORG_SLUG`) can't change their password (403 `DEMO_ACCOUNT`).
       operationId: updateMe
       requestBody:
         required: true
@@ -283,6 +287,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: A demo account tried to change its password (`DEMO_ACCOUNT`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /users/{id}:
     patch:
       tags: [Users]

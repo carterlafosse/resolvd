@@ -257,6 +257,15 @@ Sign-up has its own per-IP limit of 5 attempts per hour (rejected ones count too
   - Locking only the target row wouldn't stop this, because each request would lock a different row.
   - Locking in a fixed order means two requests can't deadlock.
 
+### The public demo organization
+
+The live demo (Northbridge Logistics, created by `npm run seed:demo`) shares one published password across its accounts. Two features that protect a secret password would there only let one visitor lock everyone else out until the nightly reset, so the org named by `DEMO_ORG_SLUG` gets two exceptions (`server/src/modules/organizations/demo.js`):
+
+- **No password changes.** `PATCH /users/me` with `newPassword` returns 403 `DEMO_ACCOUNT`. Name and notification changes still work.
+- **No account lockout.** Wrong passwords aren't counted, so a demo account never reaches `ACCOUNT_LOCKED`. Lockout exists to stop guessing a secret; this password isn't one. The per-IP login rate limit (10 per 15 minutes) still applies, so the demo can't be used to hammer the login endpoint.
+
+Real organizations are unaffected: the check is an exact match on one configured slug, and with `DEMO_ORG_SLUG` unset (the default, and in tests) no org is the demo. Sign-up refuses that slug (409, "That URL name is taken"), so nobody can register an org that would get these rules, even before the demo seed has run.
+
 ### Other protections
 
 - **Config fails fast.** `server/src/config/env.js` validates environment variables with Zod at startup and exits with a list of the bad keys (names and rules only, never values). `JWT_SECRET` must be at least 32 characters.

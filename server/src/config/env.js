@@ -15,6 +15,21 @@ const envSchema = z.object({
   DATABASE_URL: z.url(),
   JWT_SECRET: z.string().min(32),
   CLIENT_ORIGIN: z.url(),
+  // How many proxies sit in front of the API (Render's load balancer, plus Vercel's rewrite in
+  // production). req.ip, and so rate limiting, depends on it. See docs/deployment.md.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
+  // When true, GET /api/health logs the client IP the app sees, to check TRUST_PROXY_HOPS.
+  LOG_CLIENT_IP: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  // Slug of the public demo org (shared, published password). Its accounts can't change their
+  // password or be locked out. Unset (the default) means no org is treated as the demo.
+  DEMO_ORG_SLUG: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => v || undefined),
 });
 
 const result = envSchema.safeParse(process.env);

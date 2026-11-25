@@ -6,6 +6,7 @@ import { setOrg, withOrg, withTransaction } from '../../db/withOrg.js';
 import { AppError } from '../../utils/AppError.js';
 import { fieldError, isUniqueViolation } from '../../utils/pgErrors.js';
 import { DEFAULT_CATEGORIES, DEFAULT_SLA_POLICIES } from '../organizations/defaults.js';
+import { isDemoOrgId, isDemoSlug } from '../organizations/demo.js';
 import * as usersQueries from '../users/users.queries.js';
 import * as queries from './auth.queries.js';
 
@@ -38,6 +39,10 @@ function slugTakenError() {
 
 // POST /api/auth/register-organization: a new org, its first admin and its defaults, all or nothing.
 export async function registerOrganization({ organizationName, slug, name, email, password }) {
+  // The demo slug is reserved even before the demo seed has created it: an org with that slug
+  // would get the demo's relaxed rules (no lockout, fixed password).
+  if (isDemoSlug(slug)) throw slugTakenError();
+
   // Hash before the transaction: bcrypt is deliberately slow, and a pooled connection
   // shouldn't sit idle inside an open transaction while it runs.
   const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
@@ -88,9 +93,14 @@ export async function login({ email, password }) {
   }
 
   if (!(await bcrypt.compare(password, account.password_hash))) {
-    // Must not run inside a transaction: throwing the 401 would roll the transaction back
-    // and the failed attempt would never be counted, so the lockout would never trigger.
-    await queries.recordLoginFailure(pool, account.id, MAX_FAILED_LOGINS, LOCK_MINUTES);
+    // Demo accounts are never locked: their password is published, so a lockout guards
+    // nothing and only lets one visitor block the rest (organizations/demo.js). The per-IP
+    // login rate limit still applies to them.
+    if (!(await isDemoOrgId(account.organization_id))) {
+      // Must not run inside a transaction: throwing the 401 would roll the transaction back
+      // and the failed attempt would never be counted, so the lockout would never trigger.
+      await queries.recordLoginFailure(pool, account.id, MAX_FAILED_LOGINS, LOCK_MINUTES);
+    }
     throw invalidCredentials();
   }
 
