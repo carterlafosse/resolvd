@@ -1,0 +1,39 @@
+# Render Blueprint for the Resolvd API. Render reads this file when you create a Blueprint from the
+# repo (docs/deployment.md, step 4). Values marked sync: false are typed into Render's dashboard and
+# never stored here. Owner database credentials are not on Render at all: only GitHub Actions (the
+# nightly demo reset) and Carter's own PowerShell session use them.
+services:
+  - type: web
+    name: resolvd-api
+    runtime: node
+    plan: free
+    # The API lives in server/; Render runs every command from there and reads server/.nvmrc
+    # for the Node version.
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    # Render waits for this to answer 200 before sending traffic to a new deploy, so a build
+    # that can't reach the database never replaces a working one.
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Neon's pooled connection string for the resolvd_app role (the host contains -pooler).
+      - key: DATABASE_URL
+        sync: false
+      # Render generates a long random value once, so nobody has to type or copy a secret.
+      - key: JWT_SECRET
+        generateValue: true
+      # The Vercel address, for example https://resolvd.vercel.app (no trailing slash).
+      - key: CLIENT_ORIGIN
+        sync: false
+      # Proxies in front of the API: Render's load balancer, plus Vercel's rewrite. Check it
+      # with LOG_CLIENT_IP after the first deploy (docs/deployment.md, step 8).
+      - key: TRUST_PROXY_HOPS
+        value: '1'
+      - key: LOG_CLIENT_IP
+        value: 'false'
+      # The public demo org: its accounts can't change their password or be locked out.
+      - key: DEMO_ORG_SLUG
+        value: northbridge

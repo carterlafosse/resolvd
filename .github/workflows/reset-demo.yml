@@ -1,0 +1,49 @@
+# Resets the public demo organization (Northbridge Logistics) on Neon every morning, and on demand.
+name: Reset demo
+
+on:
+  schedule:
+    # 08:00 UTC daily (early morning in the Americas, before most visitors).
+    - cron: '0 8 * * *'
+  # Adds a "Run workflow" button on the Actions tab for a reset right now.
+  workflow_dispatch:
+
+# Read-only token: the job only needs to check out the code.
+permissions:
+  contents: read
+
+# Never run two resets at once. A queued one waits rather than cancelling one in progress,
+# which would roll back cleanly anyway (the reset is a single transaction).
+concurrency:
+  group: reset-demo
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    name: Reset the demo organization
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: server
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: server/.nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - run: npm ci
+
+      # Deletes and recreates only the demo org; every other organization is untouched.
+      # NEON_OWNER_URL is Neon's direct (not pooled) connection string for resolvd_owner.
+      # DEMO_PASSWORD is the password every demo account gets; it must match the
+      # VITE_DEMO_PASSWORD shown on the Vercel sign-in page.
+      - run: npm run seed:demo
+        env:
+          MIGRATION_DATABASE_URL: ${{ secrets.NEON_OWNER_URL }}
+          SEED_PASSWORD: ${{ secrets.DEMO_PASSWORD }}

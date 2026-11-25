@@ -10,8 +10,14 @@ import { AuthShell } from './AuthShell.jsx';
 import classes from './LoginPage.module.css';
 import { usePageTitle } from '../../usePageTitle.js';
 
-// Filled in when the public demo goes live (Phase 10): { role, email } for each demo account.
-const DEMO_LOGINS = [];
+// One account per role in the public demo org (server/db/seeds/demo-users.js). The shared
+// password isn't in the code: it comes from VITE_DEMO_PASSWORD, set in Vercel's settings, so it
+// never enters Git. Without it (local development, other deployments) the box says so instead.
+const DEMO_LOGINS = [
+  { role: 'Admin', email: 'priya.shah@northbridge.test' },
+  { role: 'Technician', email: 'marcus.bell@northbridge.test' },
+  { role: 'End user', email: 'hannah.cole@northbridge.test' },
+];
 
 // RequireAuth stores the page a signed-out visitor asked for in location.state.from.
 function redirectTarget(location) {
@@ -35,6 +41,7 @@ export function LoginPage() {
 
   // ----- Data -----
   usePageTitle('Sign in');
+  const demoPassword = import.meta.env.VITE_DEMO_PASSWORD;
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const signIn = useMutation({
@@ -68,16 +75,24 @@ export function LoginPage() {
             <Text fw={600} size="sm" mb={4}>
               Demo accounts
             </Text>
-            {DEMO_LOGINS.length === 0 ? (
+            {!demoPassword ? (
               <Text size="sm" c="dimmed">
                 Demo accounts will be listed here when the live demo is set up.
               </Text>
             ) : (
-              DEMO_LOGINS.map((demo) => (
-                <Text key={demo.email} size="sm">
-                  {demo.role}: {demo.email}
+              <>
+                {DEMO_LOGINS.map((demo) => (
+                  <Text key={demo.email} size="sm">
+                    {demo.role}: {demo.email}
+                  </Text>
+                ))}
+                <Text size="sm" mt={4}>
+                  Password for all: <span className={classes.demoPassword}>{demoPassword}</span>
                 </Text>
-              ))
+                <Text size="xs" c="dimmed" mt={4}>
+                  Shared demo data, reset every night.
+                </Text>
+              </>
             )}
           </Paper>
         </Stack>

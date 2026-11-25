@@ -1,5 +1,11 @@
-/* Styles for the sign-in page: line up the info icon with the cold-start note beside it. */
+/* Styles for the sign-in page: the cold-start note's icon and the demo password. */
 
 .coldStartIcon {
   vertical-align: text-bottom;
+}
+
+/* Monospace so characters like l, 1 and I can't be confused when copying the password. */
+.demoPassword {
+  font-family: var(--mantine-font-family-monospace);
+  font-weight: 600;
 }

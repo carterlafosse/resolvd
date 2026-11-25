@@ -21,9 +21,13 @@ import { logger } from './utils/logger.js';
 export function createApp() {
   const app = express();
 
-  // One proxy (Render's load balancer) sits in front of the API in production. Trusting it
-  // makes req.ip the real client IP (from X-Forwarded-For), which rate limiting depends on.
-  app.set('trust proxy', 1);
+  // Proxies in front of the API add the address they received the request from to
+  // X-Forwarded-For. Trusting exactly that many hops makes req.ip the real client IP, which
+  // rate limiting depends on. Too few and every visitor shares the proxy's IP (one rate limit
+  // for everyone); too many and a client can pick its own IP by sending a fake header.
+  // Default 1 (Render's load balancer); production may need 2 with Vercel's rewrite in front.
+  // docs/deployment.md shows how to check it with LOG_CLIENT_IP.
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
   // Mounted before helmet: helmet's default Content-Security-Policy blocks Swagger UI's
   // scripts and styles, and the docs page holds no user data that needs those headers.
