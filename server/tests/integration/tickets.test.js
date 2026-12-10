@@ -266,8 +266,9 @@ describe('GET /api/tickets', () => {
       1004: null,
       1005: null,
     };
+    // Both deadlines, because the SLA sort uses the response deadline until the first reply.
     for (const [number, due] of Object.entries(dueDates)) {
-      await setTicketColumns(t[number].id, { resolution_due_at: due });
+      await setTicketColumns(t[number].id, { response_due_at: due, resolution_due_at: due });
     }
     try {
       expect(ids(await ctx.tech.get('/api/tickets?sort=resolution_due_at&order=asc'))).toEqual([
@@ -275,7 +276,10 @@ describe('GET /api/tickets', () => {
       ]);
     } finally {
       for (const number of Object.keys(dueDates)) {
-        await setTicketColumns(t[number].id, { resolution_due_at: t[number].resolution_due_at });
+        await setTicketColumns(t[number].id, {
+          response_due_at: t[number].response_due_at,
+          resolution_due_at: t[number].resolution_due_at,
+        });
       }
     }
   });

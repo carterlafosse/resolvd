@@ -439,7 +439,10 @@ paths:
           schema: { type: string, enum: [breached, at_risk] }
         - name: sort
           in: query
-          description: Priority sorts by severity (low < medium < high < critical). Empty values sort last.
+          description: >
+            Priority sorts by severity (low < medium < high < critical). `resolution_due_at`
+            sorts by the earliest unmet SLA deadline: `response_due_at` until the first staff
+            reply, then `resolution_due_at`. Empty values sort last.
           schema:
             type: string
             enum: [created_at, updated_at, priority, resolution_due_at]

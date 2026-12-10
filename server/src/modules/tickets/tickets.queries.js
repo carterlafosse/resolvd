@@ -230,7 +230,13 @@ const SORT_COLUMNS = {
   updated_at: 't.updated_at',
   // ticket_priority is an enum, so it sorts in declaration order: low < medium < high < critical.
   priority: 't.priority',
-  resolution_due_at: 't.resolution_due_at',
+  // The SLA column sorts by the earliest unmet deadline: the response deadline until staff
+  // first reply, then the resolution deadline. Sorting on resolution_due_at alone put an
+  // unanswered ticket with a breached response clock below at-risk tickets, out of step with
+  // its Breached badge. The API keeps the name resolution_due_at so the client is unchanged.
+  resolution_due_at: `CASE WHEN t.first_response_at IS NULL
+                           THEN COALESCE(t.response_due_at, t.resolution_due_at)
+                           ELSE t.resolution_due_at END`,
 };
 const SORT_DIRECTIONS = { asc: 'ASC', desc: 'DESC' };
 

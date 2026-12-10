@@ -400,6 +400,22 @@ describe('GET /api/tickets?sla=', () => {
     ]);
   });
 
+  it('sorts the SLA column by the earliest unmet deadline, matching the badges', async () => {
+    const res = await ctx.tech.get('/api/tickets?sort=resolution_due_at&order=asc&pageSize=100');
+    expect(res.status).toBe(200);
+    const order = res.body.data.map((row) => Object.keys(t).find((name) => t[name].id === row.id));
+    const position = (name) => order.indexOf(name);
+
+    // responseBreached has no reply and a far-off resolution deadline; its overdue response
+    // deadline puts it ahead of both at-risk tickets. responseAtRisk (response due in 5 min)
+    // comes before resolutionAtRisk (already replied, resolution due in 100 min).
+    expect(t.responseBreached).toBeDefined();
+    expect(position('responseBreached')).toBeLessThan(position('responseAtRisk'));
+    expect(position('responseAtRisk')).toBeLessThan(position('resolutionAtRisk'));
+    expect(position('resolutionAtRisk')).toBeLessThan(position('onTrack'));
+    expect(order.at(-1)).toBe('noDeadlines');
+  });
+
   it('rejects an unknown sla filter', async () => {
     const res = await ctx.tech.get('/api/tickets?sla=late');
     expect(res.status).toBe(400);
