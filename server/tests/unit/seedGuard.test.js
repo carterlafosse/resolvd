@@ -1,6 +1,8 @@
 // npm run seed wipes every organization, so it must refuse any database that isn't on this machine.
+// npm run seed:demo must not: the Neon setup and the nightly reset run it against a hosted database.
 import { describe, expect, it } from 'vitest';
 import { assertLocalDatabase, seed } from '../../scripts/lib/seed.js';
+import { seedDemo } from '../../scripts/lib/seedDemo.js';
 
 const LOCAL = 'postgres://resolvd_owner:placeholder@localhost:5432/resolvd_dev';
 const LOOPBACK = 'postgres://resolvd_app:placeholder@127.0.0.1:5432/resolvd_dev';
@@ -57,5 +59,25 @@ describe('seed', () => {
     await expect(
       seed(LOCAL, { password: 'unused', appDatabaseUrl: '', log: quiet, table: quiet }),
     ).rejects.toThrow(/DATABASE_URL is not set/);
+  });
+});
+
+describe('seedDemo', () => {
+  // The .invalid top-level domain never resolves (RFC 6761), so the call can't reach a real
+  // server. A DNS error proves seedDemo got past its own checks and tried to connect; a
+  // "Refusing to seed" error would mean someone added the localhost guard to it.
+  it('is not limited to localhost, so the hosted demo can be reset', async () => {
+    const error = await seedDemo(
+      'postgres://resolvd_owner:placeholder@hosted-db.invalid:5432/resolvd',
+      {
+        password: 'unused',
+        log: quiet,
+        table: quiet,
+      },
+    ).catch((err) => err);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).not.toMatch(/Refusing to seed/);
+    expect(['ENOTFOUND', 'EAI_AGAIN']).toContain(error.code);
   });
 });
