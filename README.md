@@ -6,7 +6,7 @@
 
 <!-- Replace LIVE_DEMO_URL with the Vercel address once deployed (docs/deployment.md). -->
 
-**[Live demo](LIVE_DEMO_URL)** · **[API docs](LIVE_DEMO_URL/api/docs)** · [Architecture](docs/architecture.md) · [Decisions](docs/DECISIONS.md)
+[Architecture](docs/architecture.md) · [Decisions](docs/DECISIONS.md)
 
 <!-- Hero: swap in docs/screenshots/10-demo.gif (20 to 30 seconds) when it's recorded. -->
 
